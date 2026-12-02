@@ -27,13 +27,13 @@ const context = vm.createContext({
   history:{replaceState(_a,_b,hash){context.location.hash=hash}},
   addEventListener:(key,cb)=>handlers[key]=cb
 });
-for(const file of ["brand.js","processes.js","app.js"]) vm.runInContext(readFileSync(file,"utf8"),context,{filename:file});
+for(const file of ["brand.js","processes.js","media.js","app.js"]) vm.runInContext(readFileSync(file,"utf8"),context,{filename:file});
 const info=vm.runInContext("processes.map(p=>({id:p.id,stages:p.steps.length}))",context);
 assert.equal(info.length,5);
-assert.equal(elements.length,2+info.reduce((sum,p)=>sum+1+p.stages,0)+3);
-assert.equal(elements.length,43);
-assert.equal((deck.html.match(/class="route-svg"/g)||[]).length,5);
-assert.equal((deck.html.match(/class="detail-svg"/g)||[]).length,33);
+assert.equal(elements.length,2+info.reduce((sum,p)=>sum+1+p.stages,0)+2);
+assert.equal(elements.length,42);
+assert.equal((deck.html.match(/class="route-svg"/g)||[]).length,8);
+assert.equal((deck.html.match(/class="detail-photo"/g)||[]).length,33);
 const ids=[...deck.html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
 assert.equal(new Set(ids).size,ids.length);
 for(const [,marker] of deck.html.matchAll(/url\(#([^\)]+)\)/g)) assert.ok(ids.includes(marker));
@@ -47,9 +47,14 @@ key("ArrowLeft");assert.equal(activeIndex(),0);
 key("3");key("Enter");assert.equal(activeIndex(),2);
 listeners.click({target:{closest:()=>null},clientX:1500});assert.equal(activeIndex(),3);
 listeners.click({target:{closest:()=>null},clientX:40});assert.equal(activeIndex(),2);
-key("End");assert.equal(activeIndex(),42);
+key("End");assert.equal(activeIndex(),41);
 key("Home");assert.equal(activeIndex(),0);
 assert.ok(!/<button\b/.test(deck.html));
-assert.equal((deck.html.match(/class="reference-note"/g)||[]).length,1);
-console.log("PASS: 43 slides, five complete diagrams, 33 individual stages, unique SVG markers, keyboard/click navigation and boundaries.");
+assert.ok(!/<footer\b|class="overview-foot"|class="stage-path"|Пайдаланылған әдебиеттер|Дереккөз/.test(deck.html));
+for(const [,file] of deck.html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+\.webp)"/g)){
+ const bytes=readFileSync(file);assert.equal(bytes.toString("ascii",8,12),"WEBP",file);
+}
+for(const e of elements.filter(e=>e.html.includes('detail-layout')))assert.equal((e.html.match(/class="detail-photo"/g)||[]).length,1);
+assert.ok(/class="flow-pulse/.test(deck.html));
+console.log("PASS: 42 slides, five process overviews using eight original diagrams, 33 photo stages, local WebP assets, keyboard/click navigation and boundaries.");
 if(process.argv[2]==="--html") process.stdout.write(deck.html);
