@@ -7,7 +7,7 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
 }[ch]));
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const deck = document.querySelector("#deck");
-const states = [{route:-1, step:-1}];
+const states = [{route:-1, step:-1},{route:-3, step:-1}];
 for(const [route,[id]] of topics.entries()){
   states.push({route,step:-1});
   diagrams[id].stages.forEach((_,step)=>states.push({route,step}));
@@ -44,7 +44,7 @@ function unitView(unit) {
   </g>`;
 }
 
-function svgChart(id, diagram) {
+function svgChart(id, diagram, fullScreen = true) {
   const [w,h] = diagram.view;
   const pipes = diagram.pipes.map(({d,kind,stage})=>`
     <g class="pipe-group pipe-${kind}" data-stage="${stage}">
@@ -55,19 +55,19 @@ function svgChart(id, diagram) {
   const labels = diagram.labels?.map(({x,y,text,align,stage})=>`
     <g ${stage===undefined?"":`data-stage="${stage}"`}>${textSvg(text,x,y,align||"middle","pipe-label")}</g>`
   ).join("") || "";
-  return `<svg id="scheme" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(diagram.label)} сызбасы" style="--steel:url(#${id}-steel);--metal:url(#${id}-metal)">
+  return `<svg class="process-scheme"${fullScreen ? ' id="scheme"' : ""} viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(diagram.label)} сызбасы" style="--steel:url(#${id}-steel);--metal:url(#${id}-metal)">
     ${svgDefs(id)}<g class="pipework">${pipes}</g><g class="junctions"></g>
     <g class="apparatus">${diagram.units.map(unitView).join("")}</g>
     <g class="labels">${labels}</g>
   </svg>`;
 }
 
-let current = -1, activeRoute = -3, chart = null;
+let current = -1, activeRoute = -4, chart = null;
 let view = [0,0,1400,690], cameraFrame = 0;
 const ns = "http://www.w3.org/2000/svg";
 
-function preparePipes(diagram) {
-  const pipes = [...chart.querySelectorAll(".pipe-group")].map(group=>{
+function preparePipes(svg, diagram) {
+  const pipes = [...svg.querySelectorAll(".pipe-group")].map(group=>{
     const path = group.querySelector(".pipe-wall");
     const length = path.getTotalLength();
     const seconds = Math.min(7,1.7+length/170);
@@ -77,7 +77,7 @@ function preparePipes(diagram) {
 
   // A branch joins at an endpoint. Lines that only cross retain their white clearance.
   const drawn = new Set();
-  const junctions = chart.querySelector(".junctions");
+  const junctions = svg.querySelector(".junctions");
   for(const [index,{group,path,length}] of pipes.entries()){
     group.style.setProperty("--flow-delay", `${index%6*.14}s`);
     for(const point of [path.getPointAtLength(0),path.getPointAtLength(length)]){
@@ -155,6 +155,17 @@ function coverView() {
   </section>`;
 }
 
+function galleryView() {
+  const cards = topics.map(([id,color]) => {
+    const diagram = diagrams[id];
+    return `<figure class="gallery-card" style="--accent:${color}">
+      <div class="gallery-diagram">${svgChart(`gallery-${id}`,diagram,false)}</div>
+      <figcaption>${esc(diagram.label)}</figcaption>
+    </figure>`;
+  });
+  return `<section class="scheme-gallery" aria-label="Жеті өндірістің толық сызбасы">${cards.join("")}</section>`;
+}
+
 function literatureView() {
   return `<section class="route literature" aria-labelledby="literature-title">
     <header class="route-header"><div>
@@ -217,19 +228,27 @@ function show(index) {
   if(newRoute){
     cancelAnimationFrame(cameraFrame);
     activeRoute=route;
-    deck.innerHTML=route===-1 ? coverView() : route===-2 ? literatureView() : routeView(route);
+    if(route===-1) deck.innerHTML=coverView();
+    else if(route===-3) deck.innerHTML=galleryView();
+    else if(route===-2) deck.innerHTML=literatureView();
+    else deck.innerHTML=routeView(route);
     chart=deck.querySelector("#scheme");
     if(chart){
       const diagram=diagrams[topics[route][0]];
       const [w,h]=diagram.view;
       view=[0,0,w,h];
-      preparePipes(diagram);
+      preparePipes(chart,diagram);
+    } else if(route===-3){
+      deck.querySelectorAll(".process-scheme").forEach((svg,index)=>preparePipes(svg,diagrams[topics[index][0]]));
     }
   }
   if(route>=0) selectStep(diagrams[topics[route][0]],step,newRoute);
   deck.scrollTop=0;
   history.replaceState(null,"",`#${current+1}`);
-  document.title=route>=0 ? diagrams[topics[route][0]].label : route===-2 ? "Пайдаланылған әдебиеттер" : "Химиялық өндіріс";
+  if(route>=0) document.title=diagrams[topics[route][0]].label;
+  else if(route===-2) document.title="Пайдаланылған әдебиеттер";
+  else if(route===-3) document.title="Жеті өндірістің толық сызбасы";
+  else document.title="Химиялық өндіріс";
 }
 
 function fit(){
