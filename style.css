@@ -212,16 +212,18 @@ p, h1, h2, ol { margin: 0; }
 .pipe-feed { --pipe: var(--feed); }
 .pipe-return { --pipe: var(--return); }
 .pipe-out { --pipe: var(--out); }
-.pipe-clear, .pipe-wall, .pipe-flow { fill: none; stroke-linejoin: round; stroke-linecap: round; }
-.pipe-clear { stroke: #fdfefa; stroke-width: 8px; stroke-linecap: butt; }
+.pipe-clear, .pipe-wall, .pipe-flow { fill: none; stroke-linejoin: round; stroke-linecap: butt; }
+.pipe-clear, .pipe-wall { stroke-dasharray: var(--shaft-length,1) 1; }
+.pipe-clear { stroke: #fdfefa; stroke-width: 8px; }
 .pipe-wall { stroke: color-mix(in srgb,var(--pipe) 66%,#fdfefa); stroke-width: 4.2px; }
-.pipe-flow { stroke: var(--pipe); stroke-width: 3.6px; stroke-linecap: butt; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0; }
+.pipe-flow { stroke: var(--pipe); stroke-width: 3.6px; stroke-dasharray: 0 1; opacity: 0; }
+.pipe-tip { fill: none; stroke: none; }
 .pipe-group.stage-live .pipe-flow { animation: fill-pipe var(--flow-duration) var(--flow-delay,0s) linear infinite; }
 .pipe-junction.quiet { opacity: .22; }
 @keyframes fill-pipe {
-  0%   { stroke-dashoffset: 1; opacity: 1; }
-  76%, 87% { stroke-dashoffset: 0; opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: 0; }
+  0% { stroke-dasharray: 0 1; opacity: 1; }
+  76%, 87% { stroke-dasharray: var(--shaft-length) 1; opacity: 1; }
+  100% { stroke-dasharray: var(--shaft-length) 1; opacity: 0; }
 }
 .arrow-main { fill: var(--main); }
 .arrow-feed { fill: var(--feed); }

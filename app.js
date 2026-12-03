@@ -7,6 +7,7 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
 }[ch]));
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const deck = document.querySelector("#deck");
+const arrowSize = 14;
 const states = [{route:-1, step:-1},{route:-3, step:-1}];
 for(const [route,[id]] of topics.entries()){
   states.push({route,step:-1});
@@ -17,7 +18,7 @@ states.push({route:-2, step:-1});
 
 function svgDefs(id) {
   const arrows = ["main","feed","return","out"].map(kind=>`
-    <marker id="${id}-${kind}" class="arrow-${kind}" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto-start-reverse">
+    <marker id="${id}-${kind}" class="arrow-${kind}" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="${arrowSize}" markerHeight="${arrowSize}" orient="auto-start-reverse">
       <path d="M0 0l10 5-10 5z"/>
     </marker>`).join("");
   return `<defs>
@@ -48,9 +49,10 @@ function svgChart(id, diagram, fullScreen = true) {
   const [w,h] = diagram.view;
   const pipes = diagram.pipes.map(({d,kind,stage})=>`
     <g class="pipe-group pipe-${kind}" data-stage="${stage}">
-      <path class="pipe-clear" d="${d}"/>
-      <path class="pipe-wall" d="${d}" marker-end="url(#${id}-${kind})"/>
+      <path class="pipe-clear" d="${d}" pathLength="1"/>
+      <path class="pipe-wall" d="${d}" pathLength="1"/>
       <path class="pipe-flow" d="${d}" pathLength="1"/>
+      <path class="pipe-tip" d="${d}" marker-end="url(#${id}-${kind})"/>
     </g>`).join("");
   const labels = diagram.labels?.map(({x,y,text,align,stage})=>`
     <g ${stage===undefined?"":`data-stage="${stage}"`}>${textSvg(text,x,y,align||"middle","pipe-label")}</g>`
@@ -95,6 +97,11 @@ function preparePipes(svg, diagram) {
       dot.setAttribute("r","3.2");
       junctions.append(dot);
     }
+  }
+
+  // Keep each marker at the connection point and end its visible shaft halfway inside it.
+  for(const {group,length} of pipes){
+    group.style.setProperty("--shaft-length", Math.max(0, 1 - arrowSize / (2 * length)));
   }
 }
 
