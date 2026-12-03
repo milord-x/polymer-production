@@ -13,9 +13,11 @@ for(const [route,[id]] of topics.entries()){
   diagrams[id].stages.forEach((_,step)=>states.push({route,step}));
 }
 
+states.push({route:-2, step:-1});
+
 function svgDefs(id) {
   const arrows = ["main","feed","return","out"].map(kind=>`
-    <marker id="${id}-${kind}" class="arrow-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto-start-reverse">
+    <marker id="${id}-${kind}" class="arrow-${kind}" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto-start-reverse">
       <path d="M0 0l10 5-10 5z"/>
     </marker>`).join("");
   return `<defs>
@@ -48,94 +50,52 @@ function svgChart(id, diagram) {
     <g class="pipe-group pipe-${kind}" data-stage="${stage}">
       <path class="pipe-clear" d="${d}"/>
       <path class="pipe-wall" d="${d}" marker-end="url(#${id}-${kind})"/>
-      <path class="pipe-bore" d="${d}"/>
-      <g class="pipe-motion"></g>
+      <path class="pipe-flow" d="${d}" pathLength="1"/>
     </g>`).join("");
   const labels = diagram.labels?.map(({x,y,text,align,stage})=>`
     <g ${stage===undefined?"":`data-stage="${stage}"`}>${textSvg(text,x,y,align||"middle","pipe-label")}</g>`
   ).join("") || "";
   return `<svg id="scheme" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(diagram.label)} сызбасы" style="--steel:url(#${id}-steel);--metal:url(#${id}-metal)">
-    ${svgDefs(id)}<g class="pipework">${pipes}</g>
+    ${svgDefs(id)}<g class="pipework">${pipes}</g><g class="junctions"></g>
     <g class="apparatus">${diagram.units.map(unitView).join("")}</g>
     <g class="labels">${labels}</g>
   </svg>`;
 }
 
-let current = -1, activeRoute = -2, chart = null, motion = [], camera = null;
-let view = [0,0,1400,690], cameraFrame = 0, animationFrame = 0;
+let current = -1, activeRoute = -3, chart = null;
+let view = [0,0,1400,690], cameraFrame = 0;
 const ns = "http://www.w3.org/2000/svg";
 
-function closePorts(diagram) {
-  const ends = [...chart.querySelectorAll(".pipe-wall")].flatMap(path=>[
-    path.getPointAtLength(0),path.getPointAtLength(path.getTotalLength())
-  ]);
-  chart.querySelectorAll(".unit-group").forEach((group,index)=>{
-    const {x,y,w,h}=diagram.units[index];
-    const seen=new Set();
-    for(const point of ends){
-      const dx=point.x-x,dy=point.y-y;
-      let innerX=point.x, innerY=point.y;
-      if(dy>2&&dy<h-2&&Math.abs(dx)<1) innerX+=w*.27;
-      else if(dy>2&&dy<h-2&&Math.abs(dx-w)<1) innerX-=w*.27;
-      else if(dx>2&&dx<w-2&&Math.abs(dy)<1) innerY+=h*.34;
-      else if(dx>2&&dx<w-2&&Math.abs(dy-h)<1) innerY-=h*.34;
-      else continue;
-      const route=`M${point.x} ${point.y}L${innerX} ${innerY}`;
-      if(seen.has(route)) continue;
-      seen.add(route);
-      const port=document.createElementNS(ns,"path");
-      port.setAttribute("d",route);
-      port.setAttribute("class","pipe-port");
-      group.prepend(port);
-    }
-  });
-}
-
-function prepareMotion() {
-  motion = [...chart.querySelectorAll(".pipe-group")].map((group,index)=>{
+function preparePipes(diagram) {
+  const pipes = [...chart.querySelectorAll(".pipe-group")].map(group=>{
     const path = group.querySelector(".pipe-wall");
     const length = path.getTotalLength();
-    const count = Math.max(2,Math.ceil(length/3));
-    const points = Array.from({length:count+1},(_,i)=>path.getPointAtLength(length*i/count));
-    const pulses = Array.from({length:Math.min(5,Math.max(1,Math.floor(length/125)))},()=>{
-      const pulse = document.createElementNS(ns,"rect");
-      pulse.setAttribute("x","-6");
-      pulse.setAttribute("y","-1.8");
-      pulse.setAttribute("width","12");
-      pulse.setAttribute("height","3.6");
-      pulse.setAttribute("rx","1.8");
-      group.querySelector(".pipe-motion").append(pulse);
-      return pulse;
-    });
-    return {group,length,count,points,pulses,index};
+    const seconds = Math.min(7,1.7+length/170);
+    group.style.setProperty("--flow-duration", `${seconds}s`);
+    return { group, path, length };
   });
-}
 
-function animateFlow(time) {
-  animationFrame = 0;
-  if(!chart || reduced.matches || document.hidden) return;
-  for(const {group,length,count,points,pulses,index} of motion){
-    if(group.classList.contains("quiet")) continue;
-    const velocity = group.classList.contains("pipe-return") ? 56 : 75;
-    const distance = time/1000 * velocity + index*19;
-    pulses.forEach((pulse,i)=>{
-      const f = ((distance/Math.max(length,1)) + i/pulses.length) % 1;
-      const at = f*count, n = Math.min(count-1,Math.floor(at)), mix = at-n;
-      const a=points[n], b=points[n+1];
-      const x=a.x+(b.x-a.x)*mix, y=a.y+(b.y-a.y)*mix;
-      const angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
-      const opacity = Math.min(1,f*9,(1-f)*9);
-      pulse.setAttribute("transform",`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angle.toFixed(1)})`);
-      pulse.setAttribute("opacity",opacity.toFixed(2));
-    });
+  // A branch joins at an endpoint. Lines that only cross retain their white clearance.
+  const drawn = new Set();
+  const junctions = chart.querySelector(".junctions");
+  for(const [index,{group,path,length}] of pipes.entries()){
+    group.style.setProperty("--flow-delay", `${index%6*.14}s`);
+    for(const point of [path.getPointAtLength(0),path.getPointAtLength(length)]){
+      const key=`${Math.round(point.x)},${Math.round(point.y)}`;
+      if(drawn.has(key) || diagram.units.some(({x,y,w,h})=>point.x>=x-1&&point.x<=x+w+1&&point.y>=y-1&&point.y<=y+h+1)) continue;
+      const joins = pipes.some((other,j)=>j!==index && other.path.isPointInStroke(point));
+      if(!joins) continue;
+      drawn.add(key);
+      const dot = document.createElementNS(ns,"circle");
+      dot.setAttribute("class","pipe-junction");
+      dot.setAttribute("data-stage",group.dataset.stage);
+      dot.setAttribute("fill",getComputedStyle(group).getPropertyValue("--pipe"));
+      dot.setAttribute("cx",point.x);
+      dot.setAttribute("cy",point.y);
+      dot.setAttribute("r","3.2");
+      junctions.append(dot);
+    }
   }
-  animationFrame=requestAnimationFrame(animateFlow);
-}
-
-function updateMotion() {
-  cancelAnimationFrame(animationFrame);
-  animationFrame=0;
-  if(chart && !reduced.matches && !document.hidden) animationFrame=requestAnimationFrame(animateFlow);
 }
 
 function setView(target, instant=false) {
@@ -164,15 +124,47 @@ function frameView(diagram, step) {
   return [Math.max(0,Math.min(w-cw,x+bw/2-cw/2)),Math.max(0,Math.min(h-ch,y+bh/2-ch/2)),cw,ch];
 }
 
-function coverView(){
-  const list = topics.map(([id,color],index)=>`
-    <li style="--item:${color}"><span>${String(index+1).padStart(2,"0")}</span><strong>${esc(diagrams[id].label)}</strong></li>`
-  ).join("");
+function coverView() {
   return `<section class="cover" aria-labelledby="cover-title">
-    <div><p class="eyebrow">СОӨЖ 6 / СӨЖ 3</p>
-    <h1 id="cover-title">Химиялық<br>өндіріс</h1>
-    <p class="cover-description">Шикізаттан дайын өнімге дейінгі технологиялық желілер</p></div>
-    <ol class="cover-list">${list}</ol>
+    <header class="cover-institution">
+      <p>Қазақстан Республикасы Ғылым және жоғары білім министрлігі</p>
+      <img src="${emblem}" alt="" width="94" height="108">
+      <p>Әл-Фараби атындағы Қазақ ұлттық университеті</p>
+      <p class="cover-faculty">Биология және биотехнология факультеті<br>Биотехнология кафедрасы</p>
+    </header>
+    <div class="cover-content">
+      <h1 id="cover-title">Химиялық өндіріс</h1>
+      <p class="cover-description">Шикізаттан дайын өнімге дейінгі технологиялық желілер</p>
+      <div class="cover-signatures">
+        <div class="cover-authors">
+          <p>Орындағандар</p>
+          <ul>
+            <li>Абдунасирхожаева Ұлжан</li>
+            <li>Базарбай Спандияр</li>
+            <li>Марат Али</li>
+            <li>Ерғали Жанерке</li>
+            <li>Әбдіғаппар Қарақат</li>
+            <li>Әбдіқұл Арслан</li>
+            <li>Жұмабек Ралан</li>
+          </ul>
+        </div>
+        <p class="cover-teacher"><span>Тексерген</span><strong>Оразбекова Р. С.</strong></p>
+      </div>
+    </div>
+    <p class="cover-place">Алматы, 2026</p>
+  </section>`;
+}
+
+function literatureView() {
+  return `<section class="route literature" aria-labelledby="literature-title">
+    <header class="route-header"><div>
+      <h1 id="literature-title">Пайдаланылған әдебиеттер</h1>
+    </div></header>
+    <ol class="literature-list">
+      <li><div><h2>Жалпы химиялық технология</h2><p>Ж. Қ. Қайырбеков, Е. А. Әубәкіров, Ж. К. Мылтықбаева.</p><p>Алматы, «Қазақ университеті», 2009. 244 б.</p></div></li>
+      <li><div><h2>Полимерлердің химиясы мен физикасы</h2><p>Р. А. Әбдіқалықова, Р. Қ. Рахметуллаева, П. И. Үркімбаева.</p><p>Алматы, «Қазақ университеті», 2015. 254 б.</p></div></li>
+      <li><div><h2>Органикалық химияның негізгі теориялары мен тапсырмалары</h2><p>Б. М. Құдайбергенова, Ш. Н. Жумагалиева.</p><p>Алматы, «Қазақ университеті», 2019. 255 б.</p></div></li>
+    </ol>
   </section>`;
 }
 
@@ -181,7 +173,7 @@ function routeView(route) {
   const diagram=diagrams[id];
   return `<section class="route" style="--accent:${color}">
     <header class="route-header">
-      <div><p class="eyebrow">СОӨЖ 6 <span class="eyebrow-divider"></span> ${route+1}-қатысушы</p>
+      <div>
       <h1>${esc(diagram.label)}</h1><p class="route-subtitle">${esc(diagram.subtitle||"Технологиялық өндіріс желісі")}</p></div>
       ${diagram.formula?`<p class="formula">${esc(diagram.formula)}</p>`:""}
     </header>
@@ -225,21 +217,19 @@ function show(index) {
   if(newRoute){
     cancelAnimationFrame(cameraFrame);
     activeRoute=route;
-    deck.innerHTML=route<0?coverView():routeView(route);
+    deck.innerHTML=route===-1 ? coverView() : route===-2 ? literatureView() : routeView(route);
     chart=deck.querySelector("#scheme");
     if(chart){
       const diagram=diagrams[topics[route][0]];
       const [w,h]=diagram.view;
       view=[0,0,w,h];
-      if(diagram.fillPorts) closePorts(diagram);
-      prepareMotion();
+      preparePipes(diagram);
     }
-    updateMotion();
   }
   if(route>=0) selectStep(diagrams[topics[route][0]],step,newRoute);
   deck.scrollTop=0;
   history.replaceState(null,"",`#${current+1}`);
-  document.title=route<0?"Химиялық өндіріс":`${diagrams[topics[route][0]].label} · СОӨЖ 6`;
+  document.title=route>=0 ? diagrams[topics[route][0]].label : route===-2 ? "Пайдаланылған әдебиеттер" : "Химиялық өндіріс";
 }
 
 function fit(){
@@ -286,7 +276,5 @@ function requested(){
 }
 addEventListener("hashchange",()=>show(requested()));
 addEventListener("resize",fit);
-document.addEventListener("visibilitychange",updateMotion);
-reduced.addEventListener("change",updateMotion);
 fit();
 show(requested());
