@@ -1,6 +1,6 @@
 const topics = [
-  ["hdpe","#127866"], ["viscose","#186e86"], ["nylon","#67528a"], ["capron","#354c99"],
-  ["ethanol","#9a5e16"], ["methanol","#16796e"], ["acetic","#a34635"]
+  ["viscose","#186e86"], ["capron","#354c99"], ["ethanol","#9a5e16"],
+  ["methanol","#16796e"], ["nylon","#67528a"], ["hdpe","#127866"]
 ];
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
   "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
@@ -170,7 +170,7 @@ function galleryView() {
       <figcaption>${esc(diagram.label)}</figcaption>
     </figure>`;
   });
-  return `<section class="scheme-gallery" aria-label="Жеті өндірістің толық сызбасы">${cards.join("")}</section>`;
+  return `<section class="scheme-gallery" aria-label="Өндірістердің толық сызбалары">${cards.join("")}</section>`;
 }
 
 function literatureView() {
@@ -254,7 +254,7 @@ function show(index) {
   history.replaceState(null,"",`#${current+1}`);
   if(route>=0) document.title=diagrams[topics[route][0]].label;
   else if(route===-2) document.title="Пайдаланылған әдебиеттер";
-  else if(route===-3) document.title="Жеті өндірістің толық сызбасы";
+  else if(route===-3) document.title="Өндірістердің толық сызбалары";
   else document.title="Химиялық өндіріс";
 }
 
